@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#096b3a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>El Mirador Mixin</title>
+<style>
+:root{--g:#096b3a;--g2:#129154;--bg:#f4f8f5;--card:#fff;--txt:#173126;--muted:#687a70;--bd:#d8e4dc}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;padding:24px 16px 30px;text-align:center;border-radius:0 0 25px 25px}
+header h1{margin:0 0 6px;font-size:29px}main{max-width:900px;margin:auto;padding:16px}.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:17px;margin-bottom:15px;box-shadow:0 6px 18px #17312612}
+label{display:block;font-weight:800;margin:12px 0 7px}textarea,input{width:100%;padding:13px;border:1px solid #bdd0c4;border-radius:12px;font-size:16px}textarea{min-height:170px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}button{width:100%;padding:15px;border:0;border-radius:13px;font-size:17px;font-weight:800;margin-top:13px;background:var(--g);color:#fff}
+.secondary{background:#e8f3ec;color:var(--g);border:1px solid #b9d7c4}.msg{display:none;padding:12px;border-radius:12px;margin-top:12px}.ok{display:block;background:#eaf8ef;color:#126c3a}.err{display:block;background:#fff0ee;color:#b42318}
+.round{border:1px solid var(--bd);border-radius:15px;overflow:hidden;margin:14px 0}.rt{background:#e9f4ed;padding:12px;font-weight:900;color:var(--g)}.match{padding:13px;border-top:1px solid #e7eee9}.court{font-size:13px;color:var(--muted);font-weight:800}.teams{font-weight:800;margin-top:4px}.rests{padding:11px;background:#fafcfb;border-top:1px solid #e7eee9;color:var(--muted)}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}@media print{header,.controls,.secondary,.msg{display:none!important}.card{box-shadow:none;border:0}}
+</style>
+</head>
+<body>
+<header><h1>🎾 El Mirador Mixin</h1><div>Parejas cambiantes y partidos sin repetir</div></header>
+<main>
+<section class="card">
+<h2>Crear mixin</h2>
+<label>Jugadores, uno por línea</label>
+<textarea id="players" placeholder="Pepe&#10;Juan&#10;Antonio&#10;Luis"></textarea>
+<div class="grid"><div><label>Pistas</label><input id="courts" type="number" min="1" value="2"></div><div><label>Rondas</label><input id="rounds" type="number" min="1" value="5"></div></div>
+<div class="controls"><button id="go">Generar partidos</button><button class="secondary" id="example">Cargar ejemplo</button></div>
+<div id="msg" class="msg"></div>
+</section>
+<section id="outCard" class="card" style="display:none"><h2>Cuadrante</h2><div id="out"></div><button class="secondary" onclick="window.print()">Imprimir / Guardar PDF</button></section>
+</main>
+<script>
+const $=x=>document.getElementById(x),shuffle=a=>{a=[...a];for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pk=(a,b)=>[a,b].sort((x,y)=>x-y).join("-"), mk=(a,b)=>[a.slice().sort().join("-"),b.slice().sort().join("-")].sort().join("_");
+function gen(names,courts,rounds){
+ const n=names.length,active=Math.min(courts*4,Math.floor(n/4)*4); if(active<4)throw Error("Necesitas al menos 4 jugadores.");
+ const partners=new Map(),opps=new Map(),matches=new Set(),plays=Array(n).fill(0),rests=Array(n).fill(0),all=[];
+ const get=(m,k)=>m.get(k)||0,inc=(m,k)=>m.set(k,get(m,k)+1);
+ for(let r=0;r<rounds;r++){
+  let best=null,bestScore=1e99;
+  for(let z=0;z<500;z++){
+   let order=shuffle([...Array(n).keys()]).sort((a,b)=>(plays[a]+Math.random())-(plays[b]+Math.random()));
+   let pool=order.slice(0,active), rest=order.slice(active), ms=[],score=0;
+   while(pool.length){
+    let local=null,ls=1e99;
+    for(let t=0;t<160;t++){
+     let g=shuffle(pool).slice(0,4); if(g.length<4)break;
+     let P=[[[g[0],g[1]],[g[2],g[3]]],[[g[0],g[2]],[g[1],g[3]]],[[g[0],g[3]],[g[1],g[2]]]];
+     for(let p of P){let [a,b]=p,k1=pk(...a),k2=pk(...b),m=mk(a,b),o=[pk(a[0],b[0]),pk(a[0],b[1]),pk(a[1],b[0]),pk(a[1],b[1])];
+      let s=get(partners,k1)*100+get(partners,k2)*100+o.reduce((q,k)=>q+get(opps,k)*12,0)+(matches.has(m)?10000:0)+Math.random()*3;
+      if(s<ls){ls=s;local={g,a,b,k1,k2,m,o}}
+     }
+    }
+    if(!local)break;ms.push(local);score+=ls;pool=pool.filter(x=>!local.g.includes(x));
+   }
+   if(ms.length===active/4&&score<bestScore){bestScore=score;best={ms,rest}}
+  }
+  if(!best)throw Error("No se pudo generar el cuadrante.");
+  let rm=[];best.ms.forEach((m,i)=>{inc(partners,m.k1);inc(partners,m.k2);m.o.forEach(k=>inc(opps,k));matches.add(m.m);[...m.a,...m.b].forEach(x=>plays[x]++);rm.push({c:i+1,a:m.a,b:m.b})});best.rest.forEach(x=>rests[x]++);all.push({rm,rest:best.rest});
+ }
+ return all;
+}
+$("go").onclick=()=>{let msg=$("msg");msg.className="msg";try{
+ let names=$("players").value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);if(new Set(names.map(x=>x.toLowerCase())).size!==names.length)throw Error("Hay nombres repetidos.");
+ let data=gen(names,+$("courts").value,+$("rounds").value);
+ $("out").innerHTML=data.map((r,i)=>`<div class="round"><div class="rt">Ronda ${i+1}</div>${r.rm.map(m=>`<div class="match"><div class="court">Pista ${m.c}</div><div class="teams">${names[m.a[0]]} / ${names[m.a[1]]} &nbsp; VS &nbsp; ${names[m.b[0]]} / ${names[m.b[1]]}</div></div>`).join("")}${r.rest.length?`<div class="rests"><b>Descansan:</b> ${r.rest.map(x=>names[x]).join(", ")}</div>`:""}</div>`).join("");
+ $("outCard").style.display="block";msg.textContent="Cuadrante generado correctamente.";msg.className="msg ok";localStorage.setItem("players",$("players").value);
+}catch(e){msg.textContent=e.message;msg.className="msg err"}};
+$("example").onclick=()=>{$("players").value="Pepe\nJuan\nAntonio\nLuis\nCarlos\nCris\nMarisa\nSusi";$("courts").value=2;$("rounds").value=5};
+$("players").value=localStorage.getItem("players")||"";
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body></html>
